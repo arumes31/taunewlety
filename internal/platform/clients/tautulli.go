@@ -144,6 +144,24 @@ func (c *TautulliClient) redact(s string) string {
 	return strings.ReplaceAll(s, url.QueryEscape(c.APIKey), "[REDACTED]")
 }
 
+// redactTruncated redacts a body cut at a read limit: it also drops a trailing
+// partial key (raw or encoded) that the cut left behind.
+func (c *TautulliClient) redactTruncated(s string) string {
+	s = c.redact(s)
+	if c.APIKey == "" {
+		return s
+	}
+	for _, k := range []string{c.APIKey, url.QueryEscape(c.APIKey)} {
+		for n := min(len(k)-1, len(s)); n > 0; n-- {
+			if strings.HasSuffix(s, k[:n]) {
+				s = s[:len(s)-n]
+				break
+			}
+		}
+	}
+	return s
+}
+
 func (c *TautulliClient) doRequest(params url.Values) (*TautulliResponse, error) {
 	params.Set("apikey", c.APIKey)
 	fullURL := c.BaseURL + "/api/v2?" + params.Encode()
@@ -154,14 +172,8 @@ func (c *TautulliClient) doRequest(params url.Values) (*TautulliResponse, error)
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		// Redact before truncating, so a key cut at the limit cannot leave a
-		// readable prefix behind. An encoded key is at most 3x its length.
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, int64(maxErrorBodyBytes+3*len(c.APIKey))))
-		body := c.redact(string(bodyBytes))
-		if len(body) > maxErrorBodyBytes {
-			body = body[:maxErrorBodyBytes]
-		}
-		return nil, fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, body)
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
+		return nil, fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, c.redactTruncated(string(bodyBytes)))
 	}
 
 	var tautulliResp TautulliResponse

@@ -121,7 +121,9 @@ func TestTautulliClient_ErrorBodyRedactsAtBoundaryAndEncoded(t *testing.T) {
 	for _, leak := range []string{key, url.QueryEscape(key)} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(strings.Repeat("x", maxErrorBodyBytes-15) + leak))
+			// Full copies first (redaction shortens them), then one cut at the limit.
+			pre := strings.Repeat(leak, 5)
+			_, _ = w.Write([]byte(pre + strings.Repeat("x", maxErrorBodyBytes-len(pre)-15) + leak))
 		}))
 		_, err := NewTautulliClient(srv.URL, key).GetRecentlyAdded(1)
 		srv.Close()
