@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+// maxErrorBodyBytes caps how much of a non-2xx upstream body is read into an
+// error message, which can end up in logs and HTTP responses.
+const maxErrorBodyBytes = 4 << 10
+
 type TautulliClient struct {
 	BaseURL string
 	APIKey  string
@@ -124,11 +128,38 @@ func (c *TautulliClient) redactErr(err error) error {
 	if err == nil || c.APIKey == "" {
 		return err
 	}
-	msg := strings.ReplaceAll(err.Error(), c.APIKey, "[REDACTED]")
+	msg := c.redact(err.Error())
 	if msg == err.Error() {
 		return err
 	}
 	return errors.New(msg)
+}
+
+// redact replaces the API key, raw or query-encoded as it appears in URLs.
+func (c *TautulliClient) redact(s string) string {
+	if c.APIKey == "" {
+		return s
+	}
+	s = strings.ReplaceAll(s, c.APIKey, "[REDACTED]")
+	return strings.ReplaceAll(s, url.QueryEscape(c.APIKey), "[REDACTED]")
+}
+
+// redactTruncated redacts a body cut at a read limit: it also drops a trailing
+// partial key (raw or encoded) that the cut left behind.
+func (c *TautulliClient) redactTruncated(s string) string {
+	s = c.redact(s)
+	if c.APIKey == "" {
+		return s
+	}
+	for _, k := range []string{c.APIKey, url.QueryEscape(c.APIKey)} {
+		for n := min(len(k)-1, len(s)); n > 0; n-- {
+			if strings.HasSuffix(s, k[:n]) {
+				s = s[:len(s)-n]
+				break
+			}
+		}
+	}
+	return s
 }
 
 func (c *TautulliClient) doRequest(params url.Values) (*TautulliResponse, error) {
@@ -141,8 +172,12 @@ func (c *TautulliClient) doRequest(params url.Values) (*TautulliResponse, error)
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, string(bodyBytes))
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes+1))
+		body := c.redact(string(bodyBytes))
+		if len(bodyBytes) > maxErrorBodyBytes {
+			body = c.redactTruncated(string(bodyBytes[:maxErrorBodyBytes]))
+		}
+		return nil, fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, body)
 	}
 
 	var tautulliResp TautulliResponse

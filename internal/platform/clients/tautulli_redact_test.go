@@ -2,6 +2,9 @@ package clients
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -88,5 +91,60 @@ func TestMediaTypeForStat(t *testing.T) {
 		if got := mediaTypeForStat(statID); got != want {
 			t.Errorf("mediaTypeForStat(%q) = %q, want %q", statID, got, want)
 		}
+	}
+}
+
+// A non-2xx body is truncated and never carries the API key into the error.
+func TestTautulliClient_ErrorBodyBoundedAndRedacted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte("bad request for " + r.URL.String() + strings.Repeat("x", 1<<20)))
+	}))
+	defer srv.Close()
+
+	_, err := NewTautulliClient(srv.URL, secretAPIKey).GetRecentlyAdded(1)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if strings.Contains(err.Error(), secretAPIKey) {
+		t.Errorf("API key leaked in error")
+	}
+	if len(err.Error()) > maxErrorBodyBytes+200 {
+		t.Errorf("error body not bounded: %d bytes", len(err.Error()))
+	}
+}
+
+// The key is redacted even when it straddles the truncation point or is
+// query-encoded.
+func TestTautulliClient_ErrorBodyRedactsAtBoundaryAndEncoded(t *testing.T) {
+	const key = "k+y/with=chars-0123456789"
+	for _, leak := range []string{key, url.QueryEscape(key)} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			// Full copies first (redaction shortens them), then one cut at the limit.
+			pre := strings.Repeat(leak, 5)
+			_, _ = w.Write([]byte(pre + strings.Repeat("x", maxErrorBodyBytes-len(pre)-15) + leak))
+		}))
+		_, err := NewTautulliClient(srv.URL, key).GetRecentlyAdded(1)
+		srv.Close()
+		if err == nil {
+			t.Fatal("expected an error")
+		}
+		if strings.Contains(err.Error(), leak[:10]) {
+			t.Errorf("key prefix leaked: %q", err.Error()[len(err.Error())-40:])
+		}
+	}
+}
+
+// A complete short body keeps text that merely resembles the key's start.
+func TestTautulliClient_ShortErrorBodyNotOverTrimmed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("backend dead"))
+	}))
+	defer srv.Close()
+	_, err := NewTautulliClient(srv.URL, "deadbeef1234").GetRecentlyAdded(1)
+	if err == nil || !strings.HasSuffix(err.Error(), "backend dead") {
+		t.Fatalf("short body altered: %v", err)
 	}
 }

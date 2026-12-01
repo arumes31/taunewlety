@@ -66,7 +66,7 @@ func (c *OllamaClient) Generate(ctx context.Context, prompt string) (string, int
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bodyBytes, _ := io.ReadAll(resp.Body)
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 		return "", 0, 0, fmt.Errorf("ollama API returned status %d: %s", resp.StatusCode, string(bodyBytes))
 	}
 
