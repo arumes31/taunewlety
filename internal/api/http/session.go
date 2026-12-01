@@ -141,8 +141,15 @@ func startAdminSession(session sessions.Session, user string) error {
 	if err != nil {
 		return err
 	}
+	// A fresh CSRF token, so one learned before login (e.g. from a planted
+	// pre-login cookie) cannot be replayed against the admin session.
+	csrf, err := generateCSRFToken()
+	if err != nil {
+		return err
+	}
 	session.Set("user", user)
 	session.Set("sid", id)
+	session.Set("csrf_token", csrf)
 	activeSessions.add(id, sessionMaxAge())
 	return nil
 }

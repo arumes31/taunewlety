@@ -71,6 +71,12 @@ func (h *Handler) UnsubscribeGet(c *gin.Context) {
 // The HMAC token proves the request comes from the link mailed to that
 // address, so no captcha or session state is needed to authorize it.
 func (h *Handler) UnsubscribePost(c *gin.Context) {
+	// Public endpoint: the form only carries an email, token and CSRF token.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxLoginFormBytes)
+	if err := c.Request.ParseForm(); err != nil {
+		c.String(http.StatusRequestEntityTooLarge, "Invalid unsubscribe request")
+		return
+	}
 	session := sessions.Default(c)
 
 	// Verify CSRF — the centralized middleware validates the token for

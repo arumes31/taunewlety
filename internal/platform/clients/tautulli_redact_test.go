@@ -2,6 +2,8 @@ package clients
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -88,5 +90,25 @@ func TestMediaTypeForStat(t *testing.T) {
 		if got := mediaTypeForStat(statID); got != want {
 			t.Errorf("mediaTypeForStat(%q) = %q, want %q", statID, got, want)
 		}
+	}
+}
+
+// A non-2xx body is truncated and never carries the API key into the error.
+func TestTautulliClient_ErrorBodyBoundedAndRedacted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte("bad request for " + r.URL.String() + strings.Repeat("x", 1<<20)))
+	}))
+	defer srv.Close()
+
+	_, err := NewTautulliClient(srv.URL, secretAPIKey).GetRecentlyAdded(1)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if strings.Contains(err.Error(), secretAPIKey) {
+		t.Errorf("API key leaked in error")
+	}
+	if len(err.Error()) > maxErrorBodyBytes+200 {
+		t.Errorf("error body not bounded: %d bytes", len(err.Error()))
 	}
 }

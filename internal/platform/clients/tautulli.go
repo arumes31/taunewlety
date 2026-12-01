@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+// maxErrorBodyBytes caps how much of a non-2xx upstream body is read into an
+// error message, which can end up in logs and HTTP responses.
+const maxErrorBodyBytes = 4 << 10
+
 type TautulliClient struct {
 	BaseURL string
 	APIKey  string
@@ -141,8 +145,8 @@ func (c *TautulliClient) doRequest(params url.Values) (*TautulliResponse, error)
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, string(bodyBytes))
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
+		return nil, c.redactErr(fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, string(bodyBytes)))
 	}
 
 	var tautulliResp TautulliResponse
