@@ -2,6 +2,7 @@ package http
 
 import (
 	"crypto/subtle"
+	"errors"
 	"net/http"
 	"os"
 
@@ -24,6 +25,29 @@ func (h *Handler) LoginGet(c *gin.Context) {
 // maxLoginFormBytes bounds the login body; the form holds only a CSRF
 // token, a username and a password.
 const maxLoginFormBytes = 8 << 10
+
+// parseBoundedForm reads a URL-encoded or multipart form of at most limit
+// bytes. On failure it writes 413 (too large) or 400 (malformed) and returns
+// false.
+func parseBoundedForm(c *gin.Context, limit int64) bool {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+	// ParseMultipartForm drops ParseForm's error for non-multipart bodies,
+	// so the URL-encoded form is parsed explicitly first.
+	err := c.Request.ParseForm()
+	if err == nil {
+		err = c.Request.ParseMultipartForm(limit)
+		if err == nil || errors.Is(err, http.ErrNotMultipart) {
+			return true
+		}
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		c.String(http.StatusRequestEntityTooLarge, "Request too large")
+	} else {
+		c.String(http.StatusBadRequest, "Invalid request")
+	}
+	return false
+}
 
 // renderLoginThrottled answers a login attempt rejected by the rate limits.
 func renderLoginThrottled(c *gin.Context) {
@@ -50,9 +74,7 @@ func (h *Handler) LoginPost(c *gin.Context) {
 
 	// Read the whole (bounded) form up front, so the admission decision
 	// below is made after any slow body upload rather than before it.
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxLoginFormBytes)
-	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusRequestEntityTooLarge, "Invalid login request")
+	if !parseBoundedForm(c, maxLoginFormBytes) {
 		return
 	}
 

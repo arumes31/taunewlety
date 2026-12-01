@@ -72,9 +72,7 @@ func (h *Handler) UnsubscribeGet(c *gin.Context) {
 // address, so no captcha or session state is needed to authorize it.
 func (h *Handler) UnsubscribePost(c *gin.Context) {
 	// Public endpoint: the form only carries an email, token and CSRF token.
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxLoginFormBytes)
-	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusRequestEntityTooLarge, "Invalid unsubscribe request")
+	if !parseBoundedForm(c, maxLoginFormBytes) {
 		return
 	}
 	session := sessions.Default(c)

@@ -128,11 +128,20 @@ func (c *TautulliClient) redactErr(err error) error {
 	if err == nil || c.APIKey == "" {
 		return err
 	}
-	msg := strings.ReplaceAll(err.Error(), c.APIKey, "[REDACTED]")
+	msg := c.redact(err.Error())
 	if msg == err.Error() {
 		return err
 	}
 	return errors.New(msg)
+}
+
+// redact replaces the API key, raw or query-encoded as it appears in URLs.
+func (c *TautulliClient) redact(s string) string {
+	if c.APIKey == "" {
+		return s
+	}
+	s = strings.ReplaceAll(s, c.APIKey, "[REDACTED]")
+	return strings.ReplaceAll(s, url.QueryEscape(c.APIKey), "[REDACTED]")
 }
 
 func (c *TautulliClient) doRequest(params url.Values) (*TautulliResponse, error) {
@@ -145,8 +154,14 @@ func (c *TautulliClient) doRequest(params url.Values) (*TautulliResponse, error)
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
-		return nil, c.redactErr(fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, string(bodyBytes)))
+		// Redact before truncating, so a key cut at the limit cannot leave a
+		// readable prefix behind. An encoded key is at most 3x its length.
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, int64(maxErrorBodyBytes+3*len(c.APIKey))))
+		body := c.redact(string(bodyBytes))
+		if len(body) > maxErrorBodyBytes {
+			body = body[:maxErrorBodyBytes]
+		}
+		return nil, fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, body)
 	}
 
 	var tautulliResp TautulliResponse

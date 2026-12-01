@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -110,5 +111,25 @@ func TestTautulliClient_ErrorBodyBoundedAndRedacted(t *testing.T) {
 	}
 	if len(err.Error()) > maxErrorBodyBytes+200 {
 		t.Errorf("error body not bounded: %d bytes", len(err.Error()))
+	}
+}
+
+// The key is redacted even when it straddles the truncation point or is
+// query-encoded.
+func TestTautulliClient_ErrorBodyRedactsAtBoundaryAndEncoded(t *testing.T) {
+	const key = "k+y/with=chars-0123456789"
+	for _, leak := range []string{key, url.QueryEscape(key)} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(strings.Repeat("x", maxErrorBodyBytes-15) + leak))
+		}))
+		_, err := NewTautulliClient(srv.URL, key).GetRecentlyAdded(1)
+		srv.Close()
+		if err == nil {
+			t.Fatal("expected an error")
+		}
+		if strings.Contains(err.Error(), leak[:10]) {
+			t.Errorf("key prefix leaked: %q", err.Error()[len(err.Error())-40:])
+		}
 	}
 }
