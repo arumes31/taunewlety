@@ -172,8 +172,12 @@ func (c *TautulliClient) doRequest(params url.Values) (*TautulliResponse, error)
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
-		return nil, fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, c.redactTruncated(string(bodyBytes)))
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes+1))
+		body := c.redact(string(bodyBytes))
+		if len(bodyBytes) > maxErrorBodyBytes {
+			body = c.redactTruncated(string(bodyBytes[:maxErrorBodyBytes]))
+		}
+		return nil, fmt.Errorf("tautulli API returned status %d: %s", resp.StatusCode, body)
 	}
 
 	var tautulliResp TautulliResponse

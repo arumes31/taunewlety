@@ -135,3 +135,16 @@ func TestTautulliClient_ErrorBodyRedactsAtBoundaryAndEncoded(t *testing.T) {
 		}
 	}
 }
+
+// A complete short body keeps text that merely resembles the key's start.
+func TestTautulliClient_ShortErrorBodyNotOverTrimmed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("backend dead"))
+	}))
+	defer srv.Close()
+	_, err := NewTautulliClient(srv.URL, "deadbeef1234").GetRecentlyAdded(1)
+	if err == nil || !strings.HasSuffix(err.Error(), "backend dead") {
+		t.Fatalf("short body altered: %v", err)
+	}
+}
