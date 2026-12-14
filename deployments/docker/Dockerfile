@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.27.4-alpine3.24@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS builder
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS builder
 
 WORKDIR /app
 
@@ -20,7 +20,7 @@ FROM alpine:3.24@sha256:71e9b7bae160ba167fa17414401b94cbcdaf3c32feeab9298bd794a2
 
 WORKDIR /app
 
-RUN apk upgrade --no-cache && apk add --no-cache wget \
+RUN apk upgrade --no-cache && apk add --no-cache wget 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
   && adduser -D -H -u 10001 app \
   && mkdir -p /data && chown app:app /data
 
