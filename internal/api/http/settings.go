@@ -10,6 +10,7 @@ import (
 	"taunewlety/internal/platform/database"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"gorm.io/gorm"
 )
 
@@ -144,7 +145,9 @@ func (h *Handler) DashboardGet(c *gin.Context) {
 
 func (h *Handler) SettingsPost(c *gin.Context) {
 	var dto EditableConfigDTO
-	if err := c.ShouldBind(&dto); err != nil {
+	// Bind as a URL-encoded form explicitly: content-type based binding lets
+	// application/bson skip validation in Gin 1.12.0 (CVE-2026-150704).
+	if err := c.ShouldBindWith(&dto, binding.FormPost); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

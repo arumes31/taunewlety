@@ -260,3 +260,28 @@ func TestSettingsHandlers_SettingsPost(t *testing.T) {
 		})
 	}
 }
+
+// TestSettingsPost_RejectsBSONBody guards against CVE-2026-150704: Gin 1.12.0
+// skips struct-tag validation for application/bson bodies, so content-type
+// based binding would save a settings row that fails every "required" rule.
+func TestSettingsPost_RejectsBSONBody(t *testing.T) {
+	t.Setenv("DB_PATH", ":memory:")
+	gin.SetMode(gin.TestMode)
+
+	db, err := database.InitDB()
+	if err != nil {
+		t.Fatalf("init db: %v", err)
+	}
+	r := gin.New()
+	r.POST("/settings", (&Handler{DB: db}).SettingsPost)
+
+	w := httptest.NewRecorder()
+	// "\x05\x00\x00\x00\x00" is the empty BSON document.
+	req, _ := http.NewRequest(http.MethodPost, "/settings", strings.NewReader("\x05\x00\x00\x00\x00"))
+	req.Header.Set("Content-Type", "application/bson")
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected status %d for an unvalidated BSON body, got %d", http.StatusBadRequest, w.Code)
+	}
+}
