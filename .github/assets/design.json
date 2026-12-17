@@ -1,0 +1,20 @@
+[
+  "TauNewlety",
+  "Turn Plex activity into subscriber newsletters",
+  "#7B4CAF",
+  "#A44262",
+  "M12 16h55v39H12z M12 17l28 22 27-22 M29 49h22",
+  [
+    "Read Tautulli stats",
+    "Draft via Ollama",
+    "Send via SMTP"
+  ],
+  [
+    "Plex activity",
+    "Local AI",
+    "Automation",
+    "Subscriber list",
+    "Email testing",
+    "TLS setup"
+  ]
+]

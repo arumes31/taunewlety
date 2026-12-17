@@ -1,245 +1,151 @@
-# 🎬 TauNewlety
-> **The Ultimate AI-Powered Plex Media Server Companion**
+<div align="center">
 
-[![Go Version](https://img.shields.io/github/go-mod/go-version/arumes31/taunewlety?color=00ADD8&logo=go)](https://go.dev/)
-[![Docker Build](https://img.shields.io/github/actions/workflow/status/arumes31/taunewlety/main.yml?logo=docker&label=docker%20build)](https://github.com/arumes31/taunewlety/actions)
-[![Security Scan](https://img.shields.io/badge/security-Trivy%20%2B%20Gosec-brightgreen?logo=securego)](https://github.com/arumes31/taunewlety/actions)
-[![License](https://img.shields.io/github/license/arumes31/taunewlety)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-linux%2Famd64%20%7C%20linux%2Farm64-blue?logo=linux)](https://github.com/arumes31/taunewlety/pkgs/container/taunewlety)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+  <img src=".github/assets/banner-light.svg" width="100%" alt="TauNewlety — Turn Plex activity into subscriber newsletters">
+</picture>
 
-**About:** TauNewlety is a high-performance Go application that transforms your Plex Media Server into an engaging, interactive experience. By combining **Tautulli** watch data with local **AI (Ollama)**, it generates beautiful, personalized daily newsletters for your users.
+**Send Plex activity newsletters powered by your local Ollama model.**
 
-**Tags:** `plex`, `tautulli`, `ollama`, `llm`, `newsletter`, `golang`, `docker`, `self-hosted`, `media-server`, `ai-recommendations`
+<a href="#quick-start">Quick start</a> · <a href="guide/README.md">Reference</a> · <a href="https://github.com/arumes31/taunewlety/issues">Support</a>
 
----
+</div>
 
-## 🏗 Architecture
-```mermaid
-graph TD
-    subgraph Local Server
-        App[TauNewlety Go Backend]
-        DB[(PostgreSQL Database)]
-        Ollama[Ollama LLM Container]
-    end
-    
-    subgraph External Services
-        Plex[Plex Media Server]
-        Tautulli[Tautulli Stats]
-        SMTP[SMTP Server]
-    end
+[![CI][badge-ci]][ci-link] [![GHCR][badge-pkg]][pkg-link] [![GitHub stars][badge-stars]][stars-link] [![Issues][badge-issues]][issues-link] [![MIT license][badge-license]][license-link]
 
-    subgraph Clients
-        Admin[WebGUI Admin]
-        Users[Email Subscribers]
-    end
+<details>
+<summary>Contents</summary>
 
-    Admin <--> App
-    App <--> DB
-    App <--> Ollama
-    App -- Fetch Stats --> Tautulli
-    Tautulli -- Watch Data --> Plex
-    App -- Send Newsletter --> SMTP
-    SMTP -- HTML Mail --> Users
-```
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Documentation](#documentation)
+- [Contributing and support](#contributing-and-support)
+- [License](#license)
 
----
+</details>
 
-## ✨ Features
+## Features
 
-### 🧠 Intelligent Recommendations
-- **AI-Generated Content**: Uses **Llama 3.2 (3B)** locally to write catchy, engaging movie/series descriptions.
-- **Smart Mixing**: Balances "Critically Acclaimed", "Trending", "Based on Library Taste", and "Fresh Discoveries".
-- **Stage-Based Fallback**: Always finds something to recommend by relaxing filters if new content is scarce.
-- **Surprise Me!**: Includes a random "Wildcard" recommendation to keep things exciting.
-- **Blacklist logic**: Automatically blocks recommended items for 7 days to prevent repetition.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/features-dark.svg">
+  <img src=".github/assets/features-light.svg" width="100%" alt="TauNewlety feature overview: Plex activity, Local AI, Automation, Subscriber list, Email testing, TLS setup">
+</picture>
 
-### 🖥️ Modern Web Management
-- **Full Settings Dashboard**: Configure Plex, Tautulli, SMTP, and AI settings directly in the browser.
-- **Subscriber Management**: Add, remove, import/export subscriber lists (CSV/JSON), and monitor subscribers.
-- **Multi-Channel Alerts**: Receive newsletter delivery status and errors via Email, Discord webhooks, or Telegram bots.
-- **Blacklist & Filtering Controls**: Blacklist specific titles, series, or users to customize recommendations.
-- **System Stats**: Real-time tracking of AI token usage and delivery history.
-- **Live Logs**: Transparent view of internal system events and LLM generation.
-- **Newsletter Preview**: See exactly what your users will receive before sending.
+- Use Tautulli/Plex activity and a local Ollama model to prepare newsletters.
+- Manage subscribers, schedules and settings in the web dashboard.
+- Deliver newsletters over SMTP; the bundled Docker setup uses PostgreSQL.
 
-### 🛡️ Security & Privacy
-- **Secure Unsubscribe**: Every newsletter carries a per-subscriber, HMAC-signed unsubscribe link; unsigned or forged links are rejected and responses never reveal whether an address is subscribed.
-- **Sanitized AI Output**: LLM-generated HTML passes an allowlist sanitizer before it is mailed, and the unsubscribe footer is added by the application, not the model.
-- **Local AI & Data Privacy**: No data leaves your server; subscriber emails are strictly sanitized and omitted from system logs.
-- **Cryptographically Secure Randomization**: Uses `crypto/rand` for unguessable "Surprise Me" recommendations.
-- **Hardened Server**: Built-in Slowloris protection, secure session management, and audited against Gosec & Govulncheck.
-- **Containerized**: Runs securely in isolated Docker containers with a dedicated PostgreSQL backend.
+## How it works
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/how-it-works-dark.svg">
+  <img src=".github/assets/how-it-works-light.svg" width="100%" alt="TauNewlety illustrated workflow: Read Tautulli stats, Draft via Ollama, Send via SMTP">
+</picture>
 
-## 🚀 Detailed Setup Guide
+TauNewlety reads watch activity from Tautulli. Ollama helps turn that activity into newsletter content. The app sends it to your subscriber list over SMTP.
 
-### 1. Prerequisites
-- **Docker & Docker Compose**: Installed and running on your host.
-- **Tautulli**: Installed and linked to your Plex server.
-- **SMTP Server**: An account with a provider (Gmail, Mailgun, etc.) or a self-hosted instance to send emails.
+## Quick start
 
-### 2. Prepare Environment
-Create a `.env` file in the project root:
-```bash
+Use a host with Docker and Compose v2, and access to Tautulli, Plex and SMTP.
+
+```sh
+git clone https://github.com/arumes31/taunewlety.git && cd taunewlety
 cp .env.example .env
 ```
-Set the following core variables:
-- `APP_USER`: Your dashboard username.
-- `APP_PASS`: Your dashboard password.
-- `SESSION_SECRET`: A long random string for session authentication.
-- `PORT`: Server listen port (default `8080`).
-- `NOTIFY_EMAIL`: Admin destination email address for delivery reports and error alerts.
 
-Database settings (PostgreSQL or SQLite):
-- `DB_TYPE`: `postgres` (default under Docker Compose) or `sqlite`.
-- `DB_PATH`: SQLite database file path when using SQLite (e.g., `taunewlety.db` or `/data/taunewlety.db`).
-- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`: Connection parameters for PostgreSQL (defaults to port `5432`).
-- `DB_SSLMODE`: SSL mode for PostgreSQL (`verify-full`, `require`, or `disable`).
-- `DB_SSLROOTCERT`: Optional path to custom root CA certificate bundle for PostgreSQL.
+Edit `.env` and set `APP_PASS`, `SESSION_SECRET` and `DB_PASSWORD`. Then run:
 
-Optional security settings:
-- `TRUSTED_PROXIES`: Comma-separated IPs/CIDRs of your reverse proxy. Without it every client appears to come from the proxy's IP, so the per-IP login rate limit is shared by everyone.
-- `COOKIE_SECURE`: The session cookie is `Secure` by default. Set `false` only for local testing over plain HTTP.
-- `SESSION_MAX_AGE`: Admin session lifetime as a Go duration (default `12h`). Sessions are also tracked server-side, so logout revokes them; restarting the app logs everyone out.
-- `UNSUBSCRIBE_SECRET`: Key for signing unsubscribe links (defaults to `SESSION_SECRET`). Set it if you want to rotate `SESSION_SECRET` without invalidating links in newsletters already sent.
-- `CONFIG_ENCRYPTION_KEY`: When set, the Tautulli API key, Plex token, SMTP password, Discord webhook URL and Telegram bot token are encrypted (AES-256-GCM) in the database. Existing plaintext values are encrypted the next time settings are saved. If the key is lost, re-enter those secrets. Without the key these secrets are stored in plaintext and a warning is logged at startup.
-
-### 3. Deploy with Docker Compose
-Run the stack in the background:
-```bash
-docker-compose --env-file .env -f deployments/docker/docker-compose.yml up -d
-```
-`--env-file` is required: with `-f` pointing at another directory, Compose looks for `.env` next to the Compose file rather than in the project root, and startup fails on the required `APP_PASS`/`DB_PASSWORD` variables.
-This will start:
-1.  **TauNewlety**: The main application logic.
-2.  **PostgreSQL**: Persistent relational data store.
-3.  **Ollama**: The local AI engine (will automatically pull `llama3.2:3b` on first start).
-
-### 4. Application Configuration
-1.  Access the dashboard at `http://127.0.0.1:8080`. The Compose file binds the
-    app to loopback on purpose — see [Production Deployment & TLS](#-production-deployment--tls)
-    for exposing it safely over HTTPS.
-2.  Log in using the credentials set in `.env`.
-3.  Go to **Settings** and configure:
-    -   **Tautulli**: URL and API Key (found in Tautulli Settings > Web Interface).
-    -   **Plex**: URL and Token (used for resolving media metadata if needed).
-    -   **SMTP**: Server address, port, username, and password.
-    -   **AI**: Ensure the Ollama URL matches the service name in docker-compose (`http://ollama:11434`).
-
-### 5. Managing Subscribers
-Navigate to the **Subscribers** tab to add email addresses manually. Users can unsubscribe at any time via the link at the bottom of each newsletter.
-
-### 6. Automated Schedule
-The application includes a built-in scheduler. You can define the delivery time in the **Settings** dashboard (Newsletter Time field, HH:MM 24h format). The cron schedule is automatically derived from this setting.
-
----
-
-## 🔒 Production Deployment & TLS
-
-### Option A: Reverse Proxy (Recommended)
-
-For production, it is **strongly recommended** to use a reverse proxy for TLS termination rather than exposing the Go server directly. This provides better security, certificate management, and HTTP/2 support.
-
-The upstream address depends on where the proxy runs:
-
-- **Proxy installed on the host** → `127.0.0.1:8080`, the address the Compose file publishes.
-- **Proxy running as a Compose service** → `app:8080`, resolved over the shared Docker network. In this case also remove the `ports` mapping from the `app` service, so the container is reachable only from inside the network.
-
-The examples below use the host form; swap the upstream for `app:8080` when the proxy is a Compose service.
-
-#### Nginx Example
-
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name taunewlety.example.com;
-
-    ssl_certificate     /etc/letsencrypt/live/taunewlety.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/taunewlety.example.com/privkey.pem;
-
-    # Modern TLS configuration
-    ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_ciphers HIGH:!aNULL:!MD5;
-    ssl_prefer_server_ciphers on;
-
-    location / {
-        # Compose service instead of host install: http://app:8080
-        proxy_pass http://127.0.0.1:8080;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
+```sh
+docker compose --env-file .env -f deployments/docker/docker-compose.yml up -d --build
 ```
 
-#### Caddy Example
+The [checked-in Compose file](deployments/docker/docker-compose.yml) **builds the application locally**; the explicit env-file flag points to the repository-root configuration. It binds the dashboard to `127.0.0.1:8080`. Use a TLS reverse proxy for normal use; for a loopback-only plaintext test, explicitly set `COOKIE_SECURE=false`, then restore secure cookies before production use.
 
-Caddy provides automatic HTTPS via Let's Encrypt:
+## Installation
 
-```
-taunewlety.example.com {
-    # Compose service instead of host install: reverse_proxy app:8080
-    reverse_proxy 127.0.0.1:8080
-}
-```
+<details open>
+<summary>Docker Compose: build-first</summary>
 
-The Compose file publishes the app on `127.0.0.1:8080` rather than `0.0.0.0:8080`, so the only route in from the network is through your proxy.
+The stack contains the app, PostgreSQL and Ollama. On first start, allow time for Ollama to obtain its configured model. Configure Tautulli and SMTP in the dashboard, then send a test newsletter to one recipient before enabling a schedule.
 
-Set `TRUSTED_PROXIES` to the proxy's address so the app reads the real client IP from `X-Forwarded-For` — `127.0.0.1` for a host-installed proxy reaching the published port is not enough on its own, because Docker forwards the connection from the bridge gateway; use the Compose network range (for example `172.16.0.0/12`) or the proxy container's IP.
+To check the Compose configuration without displaying credentials:
 
-### Option B: Direct TLS
-
-If you prefer to skip the reverse proxy, TauNewlety can serve TLS directly. Set both environment variables:
-
-```bash
-TLS_CERT=/path/to/cert.pem
-TLS_KEY=/path/to/key.pem
+```sh
+docker compose --env-file .env -f deployments/docker/docker-compose.yml config --quiet
 ```
 
-When both `TLS_CERT` and `TLS_KEY` are set, the server starts with `ListenAndServeTLS` instead of plain HTTP. This is suitable for simple deployments but lacks features like automatic certificate renewal that a reverse proxy provides.
+For TLS and PostgreSQL requirements, see [production deployment](guide/README.md#ref-production-deployment-tls).
 
-Under Docker Compose, the paths must point *inside* the container. Put the certificate and key in `deployments/docker/certs/`, uncomment the read-only mounts in the `app` service of `docker-compose.yml`, and set the container paths in `.env`:
+</details>
 
-```bash
-TLS_CERT=/certs/cert.pem
-TLS_KEY=/certs/key.pem
+<details>
+<summary>Published app-only image (GHCR)</summary>
+
+[GHCR](https://github.com/arumes31/taunewlety/pkgs/container/taunewlety) offers an app image for **linux/amd64 and linux/arm64**; it does not include PostgreSQL or Ollama. The workflow publishes a version tag and `:latest`. A `:main` tag was not available at verification time. An immutable public image checked in the registry:
+
+```sh
+docker pull ghcr.io/arumes31/taunewlety@sha256:4f48d0d626388340d7ca198dff18c844a8ba6ab313ef07caf0c6b9f627e9aae9
 ```
 
-The container healthcheck follows the same switch, probing `https://localhost:$PORT/health` whenever both variables are set.
+To use it with Compose, retain the database, Ollama, networking, environment and TLS configuration, and replace the app's `build:` block with an `image:` setting. Verify that the chosen digest is compatible with your checkout and database before changing an existing installation. Back up the database first.
 
-The container runs as the unprivileged user UID `10001`, so mounted certificate files must be readable by that UID. If you use SQLite with a `/data` volume created by an older image, run `chown -R 10001:10001` on it once.
+</details>
 
-> **Important**: Never expose the application over plain HTTP in production. Always use HTTPS/TLS to protect session cookies and credentials.
+## Configuration
 
----
+| Variable | Default | Required | Description |
+| --- | --- | --- | --- |
+| `APP_USER` | `admin` in the example | Yes | Dashboard login name. |
+| `APP_PASS` | Placeholder | Yes | Replace with a strong password. |
+| `SESSION_SECRET` | Placeholder | Yes | Random session signing key. |
+| `DB_PASSWORD` | Placeholder | Bundled PostgreSQL | Database password in app and PostgreSQL. |
+| `COOKIE_SECURE` | `true` | Production | Keep enabled behind HTTPS. |
+| `TRUSTED_PROXIES` | Empty | Proxy setups | Trust only your actual proxy addresses. |
+| `CONFIG_ENCRYPTION_KEY` | Unset | Recommended | Encrypt stored API and SMTP credentials; preserve the key. |
 
-## 🛠 Tech Stack
-- **Backend**: Go 1.26 (Standard Layout)
-- **Frontend**: Vanilla CSS & HTML Templates (No external CDNs)
-- **Database**: PostgreSQL (GORM)
-- **AI**: Ollama (Llama 3.2:3b)
-- **CI/CD**: GitHub Actions (Multi-arch, Security Scanned)
+See [.env.example](.env.example) and [runtime settings](guide/README.md#ref-2-prepare-environment) for the complete list.
 
----
 
-## 📂 Project Structure
-Following Go best practices:
-- `/cmd`: Entry points
-- `/internal/api`: Web handlers
-- `/internal/domain`: Business models
-- `/internal/platform`: Database & Clients
-- `/internal/service`: Core business logic
-- `/deployments`: Docker configurations
-- `/web`: Static assets & Templates
+### Troubleshooting
 
----
+- If Compose cannot find a required variable, confirm you are in the checkout root and supplied `--env-file .env`.
+- If a login cookie is not retained, use the HTTPS proxy URL and check the forwarded protocol.
+- If your first newsletter looks incomplete, verify Tautulli access, the model's availability, and SMTP settings separately.
+- Use one controlled recipient for the first send to avoid e-mailing an entire subscriber list by mistake.
 
-## 🤝 Contributing
-Contributions are welcome! Please create a feature branch off `main` and open a Pull Request. Ensure all new code includes unit tests.
+## Documentation
 
----
+- [Full setup with Tautulli, SMTP and subscribers](guide/README.md#ref-detailed-setup-guide)
+- [TLS, direct HTTPS and reverse-proxy examples](guide/README.md#ref-production-deployment-tls)
+- [Architecture and project structure](guide/README.md#ref-architecture)
 
-## 📄 License
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+## Contributing and support
+
+Open an [issue](https://github.com/arumes31/taunewlety/issues) with the app version, platform, and reproducible steps. Remove credentials, tokens, private hosts, and personal data from logs. Report vulnerabilities through [GitHub security advisories](https://github.com/arumes31/taunewlety/security/advisories/new), not a public issue.
+
+For implementation changes, use the test and development instructions in the [reference](guide/README.md).
+
+## Star history
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=arumes31/taunewlety&amp;type=Date&amp;theme=dark">
+  <img src="https://api.star-history.com/svg?repos=arumes31/taunewlety&amp;type=Date" alt="Star history for TauNewlety">
+</picture>
+
+## License
+
+[MIT](LICENSE).
+
+[badge-ci]: https://img.shields.io/github/actions/workflow/status/arumes31/taunewlety/main.yml?branch=main&style=flat-square&labelColor=black&logo=githubactions
+[ci-link]: https://github.com/arumes31/taunewlety/actions/workflows/main.yml
+[badge-pkg]: https://img.shields.io/badge/GHCR-taunewlety-2486ed?style=flat-square&labelColor=black&logo=docker
+[pkg-link]: https://github.com/arumes31/taunewlety/pkgs/container/taunewlety
+[badge-stars]: https://img.shields.io/github/stars/arumes31/taunewlety?style=flat-square&labelColor=black&logo=github
+[stars-link]: https://github.com/arumes31/taunewlety/stargazers
+[badge-issues]: https://img.shields.io/github/issues/arumes31/taunewlety?style=flat-square&labelColor=black&logo=github
+[issues-link]: https://github.com/arumes31/taunewlety/issues
+[badge-license]: https://img.shields.io/github/license/arumes31/taunewlety?style=flat-square&labelColor=black
+[license-link]: LICENSE
