@@ -21,6 +21,7 @@ FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25d
 WORKDIR /app
 
 RUN apk upgrade --no-cache && apk add --no-cache wget 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
+    'busybox>=1.38.0-r13' 'busybox-binsh>=1.38.0-r13' 'ssl_client>=1.38.0-r13' \
   && adduser -D -H -u 10001 app \
   && mkdir -p /data && chown app:app /data
 
