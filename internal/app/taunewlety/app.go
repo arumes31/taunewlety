@@ -74,7 +74,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	a.srv = &http.Server{
 		Addr:              ":" + port,
-		Handler:           r,
+		Handler:           withoutForwardedPrefix(r),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,
